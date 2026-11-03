@@ -16,6 +16,8 @@
     --text: #1d1d1f;
     --muted: #6e6e73;
     --accent: #0071e3;
+    --add: #1a9c4c;
+    --sub: #d9384a;
   }
   * { box-sizing: border-box; }
   body {
@@ -26,6 +28,11 @@
     display: flex;
     justify-content: center;
     padding: 40px 16px;
+  }
+  /* Running as a Dock / Home Screen app: smaller margin around the card
+     so the window can hug it closely. */
+  @media (display-mode: standalone) {
+    body { padding: 16px; }
   }
   .card {
     background: var(--card);
@@ -91,6 +98,7 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
+    min-width: 0;
   }
   label {
     font-size: 12px;
@@ -109,6 +117,37 @@
     outline: none;
     border-color: var(--accent);
     background: #fff;
+  }
+  /* ---- Clock tab AM/PM buttons ---- */
+  .clock-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+  }
+  .ampm-toggle {
+    display: flex;
+    background: #eeeef0;
+    border-radius: 8px;
+    padding: 2px;
+    width: 92px;
+    height: 38px;
+    flex-shrink: 0;
+  }
+  .ampm-btn {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    font-weight: 700;
+    border-radius: 6px;
+    cursor: pointer;
+    user-select: none;
+    color: var(--muted);
+  }
+  .ampm-btn.active {
+    background: var(--accent);
+    color: #fff;
   }
   hr {
     border: none;
@@ -133,6 +172,116 @@
   .result-row span:last-child {
     font-variant-numeric: tabular-nums;
   }
+  .result-group-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    margin-top: 6px;
+  }
+  .result-group-title:first-child { margin-top: 0; }
+  .result-divider {
+    border-top: 1px solid var(--border);
+    margin: 6px 0 2px 0;
+  }
+
+  /* ---- Time tab additions ---- */
+  /* Fires an animation the instant Safari/Chrome autofills a field, so a
+     script listener can catch it even though the field is readonly. */
+  @keyframes onAutoFillStart { from {} to {} }
+  input:-webkit-autofill { animation-name: onAutoFillStart; }
+
+  .entry-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .entry-row .field { flex: 1; }
+  .op-toggle {
+    display: flex;
+    background: #eeeef0;
+    border-radius: 7px;
+    padding: 2px;
+    width: 62px;
+    flex-shrink: 0;
+  }
+  .op-btn {
+    flex: 1;
+    text-align: center;
+    padding: 6px 0;
+    font-size: 14px;
+    font-weight: 700;
+    border-radius: 5px;
+    cursor: pointer;
+    user-select: none;
+    color: var(--muted);
+  }
+  .op-btn.plus.active {
+    background: var(--add);
+    color: #fff;
+  }
+  .op-btn.minus.active {
+    background: var(--sub);
+    color: #fff;
+  }
+  .remove-btn {
+    width: 32px;
+    height: 36px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: #fafafa;
+    color: var(--muted);
+    font-size: 16px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .remove-btn:hover {
+    background: #f8e9ea;
+    color: var(--sub);
+  }
+  .add-entry-btn {
+    width: 100%;
+    padding: 10px;
+    border-radius: 8px;
+    border: 1px dashed var(--border);
+    background: transparent;
+    color: var(--accent);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    margin-bottom: 4px;
+  }
+  .add-entry-btn:hover {
+    background: #eef6ff;
+  }
+  .negative-flag {
+    font-size: 12px;
+    color: var(--sub);
+    margin-top: 4px;
+  }
+  .info-flag {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+  .reset-btn {
+    width: 100%;
+    padding: 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: #fafafa;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    margin-top: 14px;
+  }
+  .reset-btn:hover {
+    background: #f0f0f2;
+    color: var(--text);
+  }
 </style>
 </head>
 <body>
@@ -141,27 +290,13 @@
   <h1>Payroll Deduction Calculator</h1>
 
   <div class="tabs">
-    <div class="tab active" data-tab="fuel">Fuel</div>
-    <div class="tab" data-tab="parts">Parts</div>
-    <div class="tab" data-tab="convert">Convert</div>
+    <div class="tab active" data-tab="fuel">Fuel &amp; Parts</div>
+    <div class="tab" data-tab="time">Time</div>
+    <div class="tab" data-tab="clock">Clock</div>
   </div>
 
   <!-- FUEL PANEL -->
   <div class="panel active" id="panel-fuel">
-    <fieldset>
-      <legend>Time Sheet</legend>
-      <div class="row">
-        <div class="field">
-          <label for="f-hoursWorked">Hours</label>
-          <input type="number" id="f-hoursWorked" value="" min="0" autocomplete="off">
-        </div>
-        <div class="field">
-          <label for="f-minutesWorked">Minutes</label>
-          <input type="number" id="f-minutesWorked" value="" min="0" max="59" autocomplete="off">
-        </div>
-      </div>
-    </fieldset>
-
     <fieldset>
       <legend>Fuel Purchase</legend>
       <div class="row">
@@ -177,6 +312,14 @@
     </fieldset>
 
     <fieldset>
+      <legend>Parts Purchase</legend>
+      <div class="field">
+        <label for="f-partsAmount">Purchase Amount ($)</label>
+        <input type="number" id="f-partsAmount" value="" min="0" step="0.01" autocomplete="off">
+      </div>
+    </fieldset>
+
+    <fieldset>
       <legend>Pay Rate</legend>
       <div class="field">
         <label for="f-hourlyRate">$ / Hour</label>
@@ -187,91 +330,115 @@
     <hr>
 
     <div class="results">
+      <div class="result-group-title">Fuel</div>
       <div class="result-row">
-        <span>Fuel cost:</span>
+        <span>Cost:</span>
         <span id="f-cost">$0.00</span>
       </div>
       <div class="result-row">
         <span>Time to deduct:</span>
-        <span id="f-deductionTime">0h 0m</span>
+        <span id="f-fuelTime">0h 0m</span>
       </div>
-      <div class="result-row main">
-        <span>Adjusted time sheet:</span>
-        <span id="f-adjustedTime">0h 0m</span>
-      </div>
+
+      <div class="result-group-title">Parts</div>
       <div class="result-row">
-        <span>Adjusted (decimal):</span>
-        <span id="f-adjustedDecimal">0.00</span>
-      </div>
-    </div>
-  </div>
-
-  <!-- PARTS PANEL -->
-  <div class="panel" id="panel-parts">
-    <fieldset>
-      <legend>Time Sheet</legend>
-      <div class="row">
-        <div class="field">
-          <label for="p-hoursWorked">Hours</label>
-          <input type="number" id="p-hoursWorked" value="" min="0" autocomplete="off">
-        </div>
-        <div class="field">
-          <label for="p-minutesWorked">Minutes</label>
-          <input type="number" id="p-minutesWorked" value="" min="0" max="59" autocomplete="off">
-        </div>
-      </div>
-    </fieldset>
-
-    <fieldset>
-      <legend>Parts Purchase</legend>
-      <div class="field">
-        <label for="p-amount">Purchase Amount ($)</label>
-        <input type="number" id="p-amount" value="" min="0" step="0.01" autocomplete="off">
-      </div>
-    </fieldset>
-
-    <fieldset>
-      <legend>Pay Rate</legend>
-      <div class="field">
-        <label for="p-hourlyRate">$ / Hour</label>
-        <input type="number" id="p-hourlyRate" value="" min="0" step="0.01" autocomplete="off">
-      </div>
-    </fieldset>
-
-    <hr>
-
-    <div class="results">
-      <div class="result-row">
-        <span>Parts cost:</span>
-        <span id="p-cost">$0.00</span>
+        <span>Cost:</span>
+        <span id="f-partsCost">$0.00</span>
       </div>
       <div class="result-row">
         <span>Time to deduct:</span>
-        <span id="p-deductionTime">0h 0m</span>
+        <span id="f-partsTime">0h 0m</span>
+      </div>
+
+      <div class="result-divider"></div>
+      <div class="result-row">
+        <span>Total cost:</span>
+        <span id="f-totalCost">$0.00</span>
       </div>
       <div class="result-row main">
-        <span>Adjusted time sheet:</span>
-        <span id="p-adjustedTime">0h 0m</span>
+        <span>Total time to deduct:</span>
+        <span id="f-deductionTime">0h 0m</span>
       </div>
       <div class="result-row">
-        <span>Adjusted (decimal):</span>
-        <span id="p-adjustedDecimal">0.00</span>
+        <span>Total (decimal):</span>
+        <span id="f-deductionDecimal">0.00</span>
       </div>
     </div>
   </div>
 
-  <!-- CONVERT PANEL -->
-  <div class="panel" id="panel-convert">
+  <!-- TIME PANEL -->
+  <div class="panel" id="panel-time">
     <fieldset>
-      <legend>Hours &amp; Minutes</legend>
+      <legend>Starting Time</legend>
       <div class="row">
         <div class="field">
-          <label for="c-hours">Hours</label>
-          <input type="number" id="c-hours" value="" min="0" autocomplete="off">
+          <label for="t-startHours">Hours</label>
+          <input type="number" id="t-startHours" value="" min="0" autocomplete="off">
         </div>
         <div class="field">
-          <label for="c-minutes">Minutes</label>
-          <input type="number" id="c-minutes" value="" min="0" max="59" autocomplete="off">
+          <label for="t-startMinutes">Minutes</label>
+          <input type="number" id="t-startMinutes" value="" min="0" max="59" autocomplete="off">
+        </div>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Adjustments</legend>
+      <div id="t-entries"></div>
+      <button type="button" class="add-entry-btn" id="t-addEntryBtn">+ Add line</button>
+    </fieldset>
+
+    <hr>
+
+    <div class="results">
+      <div class="result-row">
+        <span>Decimal:</span>
+        <span id="t-decimal">0.00</span>
+      </div>
+      <div class="result-row main">
+        <span>Total:</span>
+        <span id="t-total">0h 0m</span>
+      </div>
+      <div class="negative-flag" id="t-negativeFlag" style="display:none;">Result is negative — check your entries.</div>
+    </div>
+
+    <button type="button" class="reset-btn" id="t-resetBtn">Reset</button>
+  </div>
+
+  <!-- CLOCK PANEL -->
+  <div class="panel" id="panel-clock">
+    <fieldset>
+      <legend>Start Time</legend>
+      <div class="clock-row">
+        <div class="field">
+          <label for="k-startHour">Hour</label>
+          <input type="number" id="k-startHour" value="" min="1" max="12" placeholder="1–12" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="k-startMin">Minute</label>
+          <input type="number" id="k-startMin" value="" min="0" max="59" placeholder="00" autocomplete="off">
+        </div>
+        <div class="ampm-toggle" id="k-startAmPm">
+          <div class="ampm-btn active" data-val="am">AM</div>
+          <div class="ampm-btn" data-val="pm">PM</div>
+        </div>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>End Time</legend>
+      <div class="clock-row">
+        <div class="field">
+          <label for="k-endHour">Hour</label>
+          <input type="number" id="k-endHour" value="" min="1" max="12" placeholder="1–12" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="k-endMin">Minute</label>
+          <input type="number" id="k-endMin" value="" min="0" max="59" placeholder="00" autocomplete="off">
+        </div>
+        <div class="ampm-toggle" id="k-endAmPm">
+          <div class="ampm-btn" data-val="am">AM</div>
+          <div class="ampm-btn active" data-val="pm">PM</div>
         </div>
       </div>
     </fieldset>
@@ -279,11 +446,18 @@
     <hr>
 
     <div class="results">
-      <div class="result-row main">
-        <span>Decimal hours:</span>
-        <span id="c-decimal">0.00</span>
+      <div class="result-row">
+        <span>Decimal:</span>
+        <span id="k-decimal">0.00</span>
       </div>
+      <div class="result-row main">
+        <span>Total:</span>
+        <span id="k-total">0h 0m</span>
+      </div>
+      <div class="info-flag" id="k-overnightFlag" style="display:none;">Crosses midnight — counted into the next day.</div>
     </div>
+
+    <button type="button" class="reset-btn" id="k-resetBtn">Reset</button>
   </div>
 
 </div>
@@ -304,88 +478,251 @@
     return (totalMinutes / 60).toFixed(2);
   }
 
-  // ---------- FUEL ----------
-  const fIds = ["f-hoursWorked", "f-minutesWorked", "f-litres", "f-pricePerLitre", "f-hourlyRate"];
+  // ---------- FUEL & PARTS ----------
+  const fIds = ["f-litres", "f-pricePerLitre", "f-partsAmount", "f-hourlyRate"];
   const fEls = {};
   fIds.forEach(id => {
     fEls[id] = document.getElementById(id);
     fEls[id].addEventListener("input", calcFuel);
   });
   const fCostEl = document.getElementById("f-cost");
+  const fPartsCostEl = document.getElementById("f-partsCost");
+  const fTotalCostEl = document.getElementById("f-totalCost");
+  const fFuelTimeEl = document.getElementById("f-fuelTime");
+  const fPartsTimeEl = document.getElementById("f-partsTime");
   const fDeductEl = document.getElementById("f-deductionTime");
-  const fAdjustEl = document.getElementById("f-adjustedTime");
-  const fAdjustDecEl = document.getElementById("f-adjustedDecimal");
+  const fDeductDecEl = document.getElementById("f-deductionDecimal");
 
   function calcFuel() {
-    const hoursWorked = num(fEls["f-hoursWorked"]);
-    const minutesWorked = num(fEls["f-minutesWorked"]);
     const litres = num(fEls["f-litres"]);
     const pricePerLitre = num(fEls["f-pricePerLitre"]);
+    const partsAmount = num(fEls["f-partsAmount"]);
     const hourlyRate = num(fEls["f-hourlyRate"]);
 
-    const cost = litres * pricePerLitre;
-    const deductionHoursDecimal = hourlyRate > 0 ? cost / hourlyRate : 0;
-    const deductionTotalMinutes = Math.round(deductionHoursDecimal * 60);
+    const fuelCost = litres * pricePerLitre;
+    const totalCost = fuelCost + partsAmount;
 
-    const workedTotalMinutes = Math.round(hoursWorked * 60 + minutesWorked);
-    const adjustedTotalMinutes = Math.max(0, workedTotalMinutes - deductionTotalMinutes);
+    // Each purchase is turned into minutes on its own, and the total is
+    // the sum of those, so the Fuel and Parts lines always add up exactly
+    // to the Total line.
+    const toMinutes = (dollars) => hourlyRate > 0 ? Math.round((dollars / hourlyRate) * 60) : 0;
+    const fuelMinutes = toMinutes(fuelCost);
+    const partsMinutes = toMinutes(partsAmount);
+    const deductionTotalMinutes = fuelMinutes + partsMinutes;
 
-    fCostEl.textContent = `$${cost.toFixed(2)}`;
+    fCostEl.textContent = `$${fuelCost.toFixed(2)}`;
+    fFuelTimeEl.textContent = timeParts(fuelMinutes);
+    fPartsCostEl.textContent = `$${partsAmount.toFixed(2)}`;
+    fPartsTimeEl.textContent = timeParts(partsMinutes);
+    fTotalCostEl.textContent = `$${totalCost.toFixed(2)}`;
     fDeductEl.textContent = timeParts(deductionTotalMinutes);
-    fAdjustEl.textContent = timeParts(adjustedTotalMinutes);
-    fAdjustDecEl.textContent = decimalHours(adjustedTotalMinutes);
+    fDeductDecEl.textContent = decimalHours(deductionTotalMinutes);
   }
 
-  // ---------- PARTS ----------
-  const pIds = ["p-hoursWorked", "p-minutesWorked", "p-amount", "p-hourlyRate"];
-  const pEls = {};
-  pIds.forEach(id => {
-    pEls[id] = document.getElementById(id);
-    pEls[id].addEventListener("input", calcParts);
+  // ---------- TIME (add/subtract chain) ----------
+  const tEntriesEl = document.getElementById("t-entries");
+  const tAddEntryBtn = document.getElementById("t-addEntryBtn");
+  const tStartHoursEl = document.getElementById("t-startHours");
+  const tStartMinutesEl = document.getElementById("t-startMinutes");
+  const tDecimalEl = document.getElementById("t-decimal");
+  const tTotalEl = document.getElementById("t-total");
+  const tNegativeFlagEl = document.getElementById("t-negativeFlag");
+  let tEntryCount = 0;
+
+  // Wipes a field back out if it got a value while still readonly — that
+  // combination only happens when Safari's autofill wrote into it before
+  // the user ever touched (focused) it, since readonly blocks real typing.
+  // Checked right away, again shortly after (autofill can land a beat
+  // late), and on the :-webkit-autofill animation trick above so a fill
+  // that happens even later — e.g. right after Reset rebuilds the row —
+  // still gets caught.
+  function guardAgainstAutofill(input) {
+    const clearIfStale = () => {
+      if (input.hasAttribute("readonly") && input.value !== "") {
+        input.value = "";
+        calcTime();
+      }
+    };
+    setTimeout(clearIfStale, 0);
+    setTimeout(clearIfStale, 200);
+    input.addEventListener("animationstart", (e) => {
+      if (e.animationName === "onAutoFillStart") clearIfStale();
+    });
+  }
+
+  function tMakeEntryRow() {
+    tEntryCount++;
+    // Each row gets a unique id suffix baked into the input names. Safari
+    // will silently "autofill" a newly inserted <input> with a value from
+    // an earlier field it considers a match — which, for a set of plain,
+    // nameless, identically-classed number inputs like these, means the
+    // just-typed value from the row above. A unique name breaks that
+    // match. The row also starts readonly and only becomes editable on
+    // focus, which blocks Safari's autofill pass entirely (it will not
+    // populate a readonly field), without affecting normal typing since
+    // the field is writable by the time the user's first tap lands.
+    const uid = `${Date.now()}-${tEntryCount}`;
+    const row = document.createElement("div");
+    row.className = "entry-row";
+    row.innerHTML = `
+      <div class="op-toggle">
+        <div class="op-btn plus active" data-op="plus">+</div>
+        <div class="op-btn minus" data-op="minus">&minus;</div>
+      </div>
+      <div class="field">
+        <label>Hours</label>
+        <input type="number" class="t-entry-hours" name="t-hours-${uid}" min="0" value="" autocomplete="off" readonly>
+      </div>
+      <div class="field">
+        <label>Minutes</label>
+        <input type="number" class="t-entry-minutes" name="t-minutes-${uid}" min="0" max="59" value="" autocomplete="off" readonly>
+      </div>
+      <button type="button" class="remove-btn" title="Remove">&times;</button>
+    `;
+
+    row.querySelectorAll(".op-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        row.querySelectorAll(".op-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        calcTime();
+      });
+    });
+
+    row.querySelector(".remove-btn").addEventListener("click", () => {
+      row.remove();
+      calcTime();
+    });
+
+    row.querySelectorAll("input").forEach(inp => {
+      inp.addEventListener("input", calcTime);
+      inp.addEventListener("focus", () => inp.removeAttribute("readonly"));
+      guardAgainstAutofill(inp);
+    });
+
+    tEntriesEl.appendChild(row);
+    calcTime();
+  }
+
+  function calcTime() {
+    const startH = num(tStartHoursEl);
+    const startM = num(tStartMinutesEl);
+    let totalMinutes = (startH * 60) + startM;
+
+    tEntriesEl.querySelectorAll(".entry-row").forEach(row => {
+      const op = row.querySelector(".op-btn.active").dataset.op;
+      const h = num(row.querySelector(".t-entry-hours"));
+      const m = num(row.querySelector(".t-entry-minutes"));
+      const entryMinutes = (h * 60) + m;
+      totalMinutes += (op === "plus") ? entryMinutes : -entryMinutes;
+    });
+
+    const isNegative = totalMinutes < 0;
+    tNegativeFlagEl.style.display = isNegative ? "block" : "none";
+
+    const absMinutes = Math.round(Math.abs(totalMinutes));
+    const hours = Math.floor(absMinutes / 60);
+    const minutes = absMinutes % 60;
+
+    tTotalEl.textContent = `${isNegative ? "-" : ""}${hours}h ${minutes}m`;
+    tDecimalEl.textContent = `${isNegative ? "-" : ""}${decimalHours(absMinutes)}`;
+  }
+
+  tAddEntryBtn.addEventListener("click", tMakeEntryRow);
+  tStartHoursEl.addEventListener("input", calcTime);
+  tStartMinutesEl.addEventListener("input", calcTime);
+  document.getElementById("t-resetBtn").addEventListener("click", resetTimeTab);
+
+  function resetTimeTab() {
+    tEntriesEl.innerHTML = "";
+    tEntryCount = 0;
+    tStartHoursEl.value = "";
+    tStartMinutesEl.value = "";
+    tMakeEntryRow();
+  }
+
+  // ---------- CLOCK (time of day to time of day) ----------
+  const kStartHourEl = document.getElementById("k-startHour");
+  const kStartMinEl = document.getElementById("k-startMin");
+  const kEndHourEl = document.getElementById("k-endHour");
+  const kEndMinEl = document.getElementById("k-endMin");
+  const kStartAmPmEl = document.getElementById("k-startAmPm");
+  const kEndAmPmEl = document.getElementById("k-endAmPm");
+  const kDecimalEl = document.getElementById("k-decimal");
+  const kTotalEl = document.getElementById("k-total");
+  const kOvernightFlagEl = document.getElementById("k-overnightFlag");
+
+  function setAmPm(toggleEl, val) {
+    toggleEl.querySelectorAll(".ampm-btn").forEach(b => {
+      b.classList.toggle("active", b.dataset.val === val);
+    });
+  }
+
+  [kStartAmPmEl, kEndAmPmEl].forEach(toggleEl => {
+    toggleEl.querySelectorAll(".ampm-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        setAmPm(toggleEl, btn.dataset.val);
+        calcClock();
+      });
+    });
   });
-  const pCostEl = document.getElementById("p-cost");
-  const pDeductEl = document.getElementById("p-deductionTime");
-  const pAdjustEl = document.getElementById("p-adjustedTime");
-  const pAdjustDecEl = document.getElementById("p-adjustedDecimal");
 
-  function calcParts() {
-    const hoursWorked = num(pEls["p-hoursWorked"]);
-    const minutesWorked = num(pEls["p-minutesWorked"]);
-    const amount = num(pEls["p-amount"]);
-    const hourlyRate = num(pEls["p-hourlyRate"]);
-
-    const deductionHoursDecimal = hourlyRate > 0 ? amount / hourlyRate : 0;
-    const deductionTotalMinutes = Math.round(deductionHoursDecimal * 60);
-
-    const workedTotalMinutes = Math.round(hoursWorked * 60 + minutesWorked);
-    const adjustedTotalMinutes = Math.max(0, workedTotalMinutes - deductionTotalMinutes);
-
-    pCostEl.textContent = `$${amount.toFixed(2)}`;
-    pDeductEl.textContent = timeParts(deductionTotalMinutes);
-    pAdjustEl.textContent = timeParts(adjustedTotalMinutes);
-    pAdjustDecEl.textContent = decimalHours(adjustedTotalMinutes);
+  // Turns a 12-hour time (hour 1–12, minute, AM/PM button) into minutes
+  // since midnight. 12 AM is midnight and 12 PM is noon. A blank minute
+  // counts as :00. Returns null if the hour is blank or out of range.
+  function clockMinutes(hourEl, minEl, toggleEl) {
+    if (hourEl.value === "") return null;
+    const h = parseInt(hourEl.value, 10);
+    if (isNaN(h) || h < 1 || h > 12) return null;
+    let m = minEl.value === "" ? 0 : parseInt(minEl.value, 10);
+    if (isNaN(m) || m < 0 || m > 59) return null;
+    const isPm = toggleEl.querySelector(".ampm-btn.active").dataset.val === "pm";
+    const h24 = (h % 12) + (isPm ? 12 : 0);
+    return h24 * 60 + m;
   }
 
-  // ---------- CONVERT ----------
-  const cHoursEl = document.getElementById("c-hours");
-  const cMinutesEl = document.getElementById("c-minutes");
-  const cDecimalEl = document.getElementById("c-decimal");
+  function calcClock() {
+    const start = clockMinutes(kStartHourEl, kStartMinEl, kStartAmPmEl);
+    const end = clockMinutes(kEndHourEl, kEndMinEl, kEndAmPmEl);
 
-  function calcConvert() {
-    const hours = num(cHoursEl);
-    const minutes = num(cMinutesEl);
-    const totalMinutes = Math.round(hours * 60 + minutes);
-    cDecimalEl.textContent = decimalHours(totalMinutes);
+    if (start === null || end === null) {
+      kTotalEl.textContent = "0h 0m";
+      kDecimalEl.textContent = "0.00";
+      kOvernightFlagEl.style.display = "none";
+      return;
+    }
+
+    // If the end time is earlier than the start, the shift ran past
+    // midnight, so roll the end into the next day.
+    let diff = end - start;
+    const overnight = diff < 0;
+    if (overnight) diff += 24 * 60;
+
+    kTotalEl.textContent = timeParts(diff);
+    kDecimalEl.textContent = decimalHours(diff);
+    kOvernightFlagEl.style.display = overnight ? "block" : "none";
   }
-  cHoursEl.addEventListener("input", calcConvert);
-  cMinutesEl.addEventListener("input", calcConvert);
+
+  function resetClockTab() {
+    kStartHourEl.value = "";
+    kStartMinEl.value = "";
+    kEndHourEl.value = "";
+    kEndMinEl.value = "";
+    setAmPm(kStartAmPmEl, "am");
+    setAmPm(kEndAmPmEl, "pm");
+    calcClock();
+  }
+
+  [kStartHourEl, kStartMinEl, kEndHourEl, kEndMinEl].forEach(el => {
+    el.addEventListener("input", calcClock);
+  });
+  document.getElementById("k-resetBtn").addEventListener("click", resetClockTab);
 
   // ---------- TABS ----------
   const tabs = document.querySelectorAll(".tab");
   const panels = {
     fuel: document.getElementById("panel-fuel"),
-    parts: document.getElementById("panel-parts"),
-    convert: document.getElementById("panel-convert")
+    time: document.getElementById("panel-time"),
+    clock: document.getElementById("panel-clock")
   };
   tabs.forEach(tab => {
     tab.addEventListener("click", () => {
@@ -398,8 +735,8 @@
 
   // Initial calculation
   calcFuel();
-  calcParts();
-  calcConvert();
+  resetTimeTab();
+  resetClockTab();
 
   // ---------- FORCE BLANK FIELDS ON EVERY OPEN ----------
   // iOS Home Screen apps (and browser tabs left open) often resume from
@@ -407,11 +744,9 @@
   // sticking around. A true reload guarantees a completely blank start
   // every time, matching what the HTML defaults specify (empty fields).
   const defaults = {
-    "f-hoursWorked": "", "f-minutesWorked": "",
-    "f-litres": "", "f-pricePerLitre": "", "f-hourlyRate": "",
-    "p-hoursWorked": "", "p-minutesWorked": "",
-    "p-amount": "", "p-hourlyRate": "",
-    "c-hours": "", "c-minutes": ""
+    "f-litres": "", "f-pricePerLitre": "", "f-partsAmount": "", "f-hourlyRate": "",
+    "k-startHour": "", "k-startMin": "",
+    "k-endHour": "", "k-endMin": ""
   };
 
   function resetAllFields() {
@@ -420,8 +755,8 @@
       if (el) el.value = defaults[id];
     });
     calcFuel();
-    calcParts();
-    calcConvert();
+    resetTimeTab();
+    resetClockTab();
   }
 
   // Force a hard reload any time the page/app is resumed rather than
@@ -441,6 +776,60 @@
       resetAllFields();
     }
   });
+
+  // ---------- SIZE THE APP WINDOW TO THE CARD ----------
+  // When opened as a Safari "Add to Dock" app on a Mac, the window opens at
+  // whatever size it was last. This sizes the window to fit just the
+  // calculator card plus the page margin. It measures the card itself, not
+  // the page: the page is always at least as tall as the window, so
+  // measuring it could never make the window smaller.
+  //
+  // A ResizeObserver re-fits the window whenever the card changes height —
+  // switching tabs, or adding/removing lines on the Time tab — so the
+  // window always matches what is showing.
+  //
+  // Safari only lets a page resize a window that holds a single tab (which a
+  // Dock app window always is). In a normal multi-tab browser window the
+  // call is ignored, and an iPhone Home Screen app is always full screen, so
+  // nothing happens there.
+  const appCard = document.querySelector(".card");
+
+  function sizeWindowToContent() {
+    try {
+      if (window.top !== window.self) return; // never resize if embedded
+      const bodyStyle = getComputedStyle(document.body);
+      const padX = parseFloat(bodyStyle.paddingLeft) + parseFloat(bodyStyle.paddingRight);
+      const padY = parseFloat(bodyStyle.paddingTop) + parseFloat(bodyStyle.paddingBottom);
+      const cardMaxWidth = parseFloat(getComputedStyle(appCard).maxWidth) || appCard.offsetWidth;
+
+      const targetInnerWidth = Math.ceil(cardMaxWidth + padX);
+      const targetInnerHeight = Math.ceil(appCard.offsetHeight + padY);
+
+      // Skip if already the right size, so this never loops.
+      if (Math.abs(window.innerWidth - targetInnerWidth) <= 1 &&
+          Math.abs(window.innerHeight - targetInnerHeight) <= 1) return;
+
+      const chromeWidth = Math.max(0, window.outerWidth - window.innerWidth);
+      const chromeHeight = Math.max(0, window.outerHeight - window.innerHeight);
+      window.resizeTo(targetInnerWidth + chromeWidth, targetInnerHeight + chromeHeight);
+    } catch (e) {
+      // Resizing isn't allowed here (e.g. a normal browser tab) — ignore.
+    }
+  }
+
+  let sizeFrame = null;
+  function scheduleSize() {
+    if (sizeFrame) cancelAnimationFrame(sizeFrame);
+    sizeFrame = requestAnimationFrame(() => {
+      sizeFrame = null;
+      sizeWindowToContent();
+    });
+  }
+
+  if ("ResizeObserver" in window) {
+    new ResizeObserver(scheduleSize).observe(appCard);
+  }
+  window.addEventListener("load", () => setTimeout(sizeWindowToContent, 50));
 </script>
 
 </body>
