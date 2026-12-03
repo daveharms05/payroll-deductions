@@ -113,6 +113,26 @@
     color: var(--text);
     width: 100%;
   }
+  select {
+    font-size: 15px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: #fafafa;
+    color: var(--text);
+    width: 100%;
+    font-family: inherit;
+  }
+  select:focus {
+    outline: none;
+    border-color: var(--accent);
+    background: #fff;
+  }
+  .empty-note {
+    font-size: 13px;
+    color: var(--muted);
+    padding: 4px 0;
+  }
   input:focus {
     outline: none;
     border-color: var(--accent);
@@ -293,6 +313,7 @@
     <div class="tab active" data-tab="fuel">Fuel &amp; Parts</div>
     <div class="tab" data-tab="time">Time</div>
     <div class="tab" data-tab="clock">Clock</div>
+    <div class="tab" data-tab="settings">Settings</div>
   </div>
 
   <!-- FUEL PANEL -->
@@ -321,6 +342,10 @@
 
     <fieldset>
       <legend>Pay Rate</legend>
+      <div class="field" style="margin-bottom:10px;">
+        <label for="f-employee">Employee</label>
+        <select id="f-employee"></select>
+      </div>
       <div class="field">
         <label for="f-hourlyRate">$ / Hour</label>
         <input type="number" id="f-hourlyRate" value="" min="0" step="0.01" autocomplete="off">
@@ -364,6 +389,8 @@
         <span id="f-deductionDecimal">0.00</span>
       </div>
     </div>
+
+    <button type="button" class="reset-btn" id="f-resetBtn">Reset</button>
   </div>
 
   <!-- TIME PANEL -->
@@ -460,6 +487,33 @@
     <button type="button" class="reset-btn" id="k-resetBtn">Reset</button>
   </div>
 
+  <!-- SETTINGS PANEL -->
+  <div class="panel" id="panel-settings">
+    <fieldset>
+      <legend>Employees</legend>
+      <div id="s-list"></div>
+      <div class="empty-note" id="s-empty">No employees yet. Add one below.</div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Add Employee</legend>
+      <div class="entry-row">
+        <div class="field">
+          <label for="s-newName">Name</label>
+          <input type="text" id="s-newName" autocomplete="off">
+        </div>
+        <div class="field" style="flex:0 0 100px;">
+          <label for="s-newRate">$ / Hour</label>
+          <input type="number" id="s-newRate" min="0" step="0.01" autocomplete="off">
+        </div>
+      </div>
+      <button type="button" class="add-entry-btn" id="s-addBtn">+ Add employee</button>
+      <div class="negative-flag" id="s-error" style="display:none;"></div>
+    </fieldset>
+
+    <div class="info-flag">Saved on this device only. Changes save automatically.</div>
+  </div>
+
 </div>
 
 <script>
@@ -518,6 +572,188 @@
     fDeductEl.textContent = timeParts(deductionTotalMinutes);
     fDeductDecEl.textContent = decimalHours(deductionTotalMinutes);
   }
+
+  function resetFuelTab() {
+    fIds.forEach(id => { fEls[id].value = ""; });
+    fEmployeeEl.value = "";
+    calcFuel();
+  }
+  document.getElementById("f-resetBtn").addEventListener("click", resetFuelTab);
+
+  // ---------- EMPLOYEES (saved on this device) ----------
+  // Stored in the browser's localStorage, so names and pay rates stay on
+  // this Mac / iPhone only and are never part of the GitHub file.
+  const EMP_KEY = "payrollEmployees";
+  const fEmployeeEl = document.getElementById("f-employee");
+  let employees = loadEmployees();
+
+  function loadEmployees() {
+    try {
+      const list = JSON.parse(localStorage.getItem(EMP_KEY) || "[]");
+      return Array.isArray(list) ? list : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveEmployees() {
+    try {
+      localStorage.setItem(EMP_KEY, JSON.stringify(employees));
+    } catch (e) {
+      // Storage unavailable — list still works until the app is closed.
+    }
+  }
+
+  // Rebuilds the Fuel & Parts dropdown, keeping the current pick if it
+  // still exists.
+  function renderEmployeeDropdown() {
+    const current = fEmployeeEl.value;
+    fEmployeeEl.innerHTML = "";
+    const blank = document.createElement("option");
+    blank.value = "";
+    blank.textContent = employees.length ? "Select employee…" : "No employees — add in Settings";
+    fEmployeeEl.appendChild(blank);
+    employees
+      .slice()
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .forEach(emp => {
+        const opt = document.createElement("option");
+        opt.value = emp.id;
+        opt.textContent = emp.name || "(no name)";
+        fEmployeeEl.appendChild(opt);
+      });
+    fEmployeeEl.value = employees.some(e => e.id === current) ? current : "";
+  }
+
+  // Picking a name fills in their hourly rate.
+  fEmployeeEl.addEventListener("change", () => {
+    const emp = employees.find(e => e.id === fEmployeeEl.value);
+    fEls["f-hourlyRate"].value = emp ? emp.rate : "";
+    calcFuel();
+  });
+
+  // Typing a different rate by hand un-selects the employee, so the
+  // dropdown never shows a name next to a rate that isn't theirs.
+  fEls["f-hourlyRate"].addEventListener("input", () => {
+    const emp = employees.find(e => e.id === fEmployeeEl.value);
+    if (emp && String(emp.rate) !== fEls["f-hourlyRate"].value) {
+      fEmployeeEl.value = "";
+    }
+  });
+
+  // ---------- SETTINGS ----------
+  const sListEl = document.getElementById("s-list");
+  const sEmptyEl = document.getElementById("s-empty");
+  const sNewNameEl = document.getElementById("s-newName");
+  const sNewRateEl = document.getElementById("s-newRate");
+  const sErrorEl = document.getElementById("s-error");
+
+  function renderSettingsList() {
+    sListEl.innerHTML = "";
+    sEmptyEl.style.display = employees.length ? "none" : "block";
+
+    employees.forEach(emp => {
+      const row = document.createElement("div");
+      row.className = "entry-row";
+      row.innerHTML = `
+        <div class="field">
+          <label>Name</label>
+          <input type="text" class="s-name" autocomplete="off">
+        </div>
+        <div class="field" style="flex:0 0 100px;">
+          <label>$ / Hour</label>
+          <input type="number" class="s-rate" min="0" step="0.01" autocomplete="off">
+        </div>
+        <button type="button" class="remove-btn" title="Remove">&times;</button>
+      `;
+      const nameEl = row.querySelector(".s-name");
+      const rateEl = row.querySelector(".s-rate");
+      nameEl.value = emp.name;
+      rateEl.value = emp.rate;
+
+      nameEl.addEventListener("input", () => {
+        emp.name = nameEl.value.trim();
+        saveEmployees();
+        renderEmployeeDropdown();
+      });
+      rateEl.addEventListener("input", () => {
+        emp.rate = rateEl.value;
+        saveEmployees();
+        // Keep the Fuel & Parts rate in step if this person is selected.
+        if (fEmployeeEl.value === emp.id) {
+          fEls["f-hourlyRate"].value = emp.rate;
+          calcFuel();
+        }
+      });
+      row.querySelector(".remove-btn").addEventListener("click", () => {
+        if (!confirmRemove(row)) return;
+        employees = employees.filter(e => e.id !== emp.id);
+        saveEmployees();
+        if (fEmployeeEl.value === emp.id) {
+          fEmployeeEl.value = "";
+          fEls["f-hourlyRate"].value = "";
+          calcFuel();
+        }
+        renderEmployeeDropdown();
+        renderSettingsList();
+      });
+
+      sListEl.appendChild(row);
+    });
+  }
+
+  // Two-tap delete: first tap turns the × red and asks again, so an
+  // employee can't be removed by a stray click. Resets after 3 seconds.
+  function confirmRemove(row) {
+    const btn = row.querySelector(".remove-btn");
+    if (btn.dataset.armed === "1") return true;
+    btn.dataset.armed = "1";
+    btn.textContent = "?";
+    btn.style.background = "#f8e9ea";
+    btn.style.color = "var(--sub)";
+    btn.title = "Tap again to remove";
+    setTimeout(() => {
+      if (!btn.isConnected) return;
+      btn.dataset.armed = "";
+      btn.innerHTML = "&times;";
+      btn.style.background = "";
+      btn.style.color = "";
+      btn.title = "Remove";
+    }, 3000);
+    return false;
+  }
+
+  function addEmployee() {
+    const name = sNewNameEl.value.trim();
+    const rate = sNewRateEl.value.trim();
+    let error = "";
+    if (!name) error = "Enter a name.";
+    else if (rate === "" || isNaN(parseFloat(rate)) || parseFloat(rate) < 0) error = "Enter an hourly rate.";
+    else if (employees.some(e => e.name.toLowerCase() === name.toLowerCase())) error = `${name} is already on the list.`;
+
+    if (error) {
+      sErrorEl.textContent = error;
+      sErrorEl.style.display = "block";
+      return;
+    }
+    sErrorEl.style.display = "none";
+
+    employees.push({ id: `emp-${Date.now()}`, name, rate });
+    saveEmployees();
+    sNewNameEl.value = "";
+    sNewRateEl.value = "";
+    renderEmployeeDropdown();
+    renderSettingsList();
+    sNewNameEl.focus();
+  }
+
+  document.getElementById("s-addBtn").addEventListener("click", addEmployee);
+  [sNewNameEl, sNewRateEl].forEach(el => {
+    el.addEventListener("keydown", (e) => { if (e.key === "Enter") addEmployee(); });
+  });
+
+  renderEmployeeDropdown();
+  renderSettingsList();
 
   // ---------- TIME (add/subtract chain) ----------
   const tEntriesEl = document.getElementById("t-entries");
@@ -722,7 +958,8 @@
   const panels = {
     fuel: document.getElementById("panel-fuel"),
     time: document.getElementById("panel-time"),
-    clock: document.getElementById("panel-clock")
+    clock: document.getElementById("panel-clock"),
+    settings: document.getElementById("panel-settings")
   };
   tabs.forEach(tab => {
     tab.addEventListener("click", () => {
@@ -754,6 +991,7 @@
       const el = document.getElementById(id);
       if (el) el.value = defaults[id];
     });
+    fEmployeeEl.value = "";
     calcFuel();
     resetTimeTab();
     resetClockTab();
